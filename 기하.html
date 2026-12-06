@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>2관절 로봇 팔 역기구학 & 최소 돌림힘 시뮬레이터 (시안 B: 메탈릭 브러시)</title>
+  <style>
+    body {
+      font-family: 'Malgun Gothic', sans-serif;
+      display: flex;
+      gap: 24px;
+      padding: 20px;
+      background: #e2e8f0;
+      margin: 0;
+      justify-content: center;
+      align-items: flex-start;
+    }
+    .canvas-wrap {
+      position: relative;
+    }
+    canvas {
+      background: #ffffff;
+      border: 1px solid #94a3b8;
+      border-radius: 12px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.1);
+      cursor: crosshair;
+    }
+    .hint-badge {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      background: rgba(30, 41, 59, 0.88);
+      color: #f8fafc;
+      border: 1px solid #64748b;
+      padding: 6px 12px;
+      border-radius: 20px;
+      font-size: 13px;
+      pointer-events: none;
+    }
+    .panel {
+      width: 350px;
+      background: #ffffff;
+      padding: 20px;
+      border-radius: 12px;
+      border: 1px solid #cbd5e1;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+    }
+    h2 {
+      font-size: 18px;
+      margin: 0 0 14px 0;
+      color: #1e293b;
+      border-bottom: 2px solid #e2e8f0;
+      padding-bottom: 8px;
+    }
+    .skin-toggle {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .skin-btn {
+      flex: 1;
+      padding: 8px;
+      border: 2px solid #475569;
+      border-radius: 8px;
+      background: #fff;
+      font-size: 22px;
+      line-height: 1.2;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .skin-btn:hover {
+      background: #f1f5f9;
+    }
+    .skin-btn.active {
+      background: #334155;
+      border-color: #1e293b;
+      box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.25);
+    }
+    .control {
+      margin-bottom: 12px;
+    }
+    label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: bold;
+      color: #334155;
+      margin-bottom: 4px;
+    }
+    input[type="range"] {
+      width: 100%;
+      cursor: pointer;
+    }
+    .btn-group {
+      display: flex;
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .pose-btn {
+      flex: 1;
+      padding: 9px 6px;
+      border: none;
+      border-radius: 6px;
+      background: #475569;
+      color: white;
+      font-size: 12px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .pose-btn:hover { background: #334155; }
+    .auto-btn {
+      width: 100%;
+      padding: 10px;
+      margin-top: 8px;
+      border: none;
+      border-radius: 6px;
+      background: #10b981;
+      color: white;
+      font-size: 14px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .auto-btn:hover { background: #059669; }
+    .result-box {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      padding: 14px;
+      border-radius: 8px;
+      margin-top: 16px;
+      line-height: 1.65;
+      font-size: 13.5px;
+      color: #1e293b;
+    }
+    .highlight { color: #dc2626; font-weight: bold; font-size: 15px; }
+    .save-badge {
+      display: inline-block;
+      background: #dcfce7;
+      color: #166534;
+      font-weight: bold;
+      padding: 3px 8px;
+      border-radius: 4px;
+      margin-top: 4px;
+      font-size: 12.5px;
+    }
+    .warn-text { color: #dc2626; font-weight: bold; }
+  </style>
+</head>
+<body>
+
+  <div class="canvas-wrap">
+    <div class="hint-badge">💡 도넛 영역 안을 클릭하면 최적 자세로 자동 이동합니다</div>
+    <canvas id="simCanvas" width="580" height="580"></canvas>
+  </div>
+
+  <div class="panel">
+    <h2>2관절 로봇 팔 제어 & 돌림힘 분석</h2>
+
+    <!-- 아이콘 전용 스킨 전환 버튼 -->
+    <div class="skin-toggle">
+      <button class="skin-btn" id="btnVectorSkin" onclick="setSkin('vector')" title="벡터 기하 모드">📐</button>
+      <button class="skin-btn active" id="btnRobotSkin" onclick="setSkin('robot')" title="시안 B: 메탈릭 브러시 로봇 스킨">🦾</button>
+    </div>
+
+    <div class="control">
+      <label>윗팔 길이 (L1): <span id="valL1">4.0 m</span></label>
+      <input type="range" id="L1" min="1.5" max="5" step="0.5" value="4">
+    </div>
+    <div class="control">
+      <label>아래팔 길이 (L2): <span id="valL2">3.0 m</span></label>
+      <input type="range" id="L2" min="1.5" max="5" step="0.5" value="3">
+    </div>
+    <div class="control">
+      <label>어깨 각도 (θ1): <span id="valT1">74°</span></label>
+      <input type="range" id="theta1" min="-180" max="180" step="1" value="74">
+    </div>
+    <div class="control">
+      <label>팔꿈치 각도 (θ2): <span id="valT2">-90°</span></label>
+      <input type="range" id="theta2" min="-180" max="180" step="1" value="-90">
+    </div>
+    <div class="control">
+      <label>물체 무게 (F): <span id="valF">10 N</span></label>
+      <input type="range" id="force" min="5" max="50" step="5" value="10">
+    </div>
+
+    <div class="btn-group">
+      <button class="pose-btn" onclick="applyPose('A')">자세 A (팔꿈치 아래)</button>
+      <button class="pose-btn" onclick="applyPose('B')">자세 B (팔꿈치 위)</button>
+    </div>
+    <button class="auto-btn" onclick="applyOptimalPose()">⚡ 최소 돌림힘 최적 자세 자동 선택</button>
+
+    <div class="result-box" id="output"></div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('simCanvas');
+    const ctx = canvas.getContext('2d');
+    const scale = 46;
+    const cx = canvas.width / 2;
+    const cy = canvas.height / 2;
+
+    let skinMode = 'robot'; // 기본값을 시안 B(메탈릭 브러시)로 설정
+    let targetPt = { x: 4.0, y: 3.0 };
+    let statusMsg = '';
+
+    // 부드러운 이동 애니메이션용 각도 변수
+    let currT1 = 0;
+    let currT2 = 0;
+    let goalT1 = 74;
+    let goalT2 = -90;
+    let animFrameId = null;
+
+    function setSkin(mode) {
+      skinMode = mode;
+      document.getElementById('btnVectorSkin').classList.toggle('active', mode === 'vector');
+      document.getElementById('btnRobotSkin').classList.toggle('active', mode === 'robot');
+      draw();
+    }
+
+    function shortestAngleDiff(fromDeg, toDeg) {
+      let diff = (toDeg - fromDeg) % 360;
+      if (diff > 180) diff -= 360;
+      if (diff < -180) diff += 360;
+      return diff;
+    }
+
+    function animateToAngles(targetDeg1, targetDeg2) {
+      goalT1 = targetDeg1;
+      goalT2 = targetDeg2;
+
+      if (animFrameId) cancelAnimationFrame(animFrameId);
+
+      function step() {
+        const diff1 = shortestAngleDiff(currT1, goalT1);
+        const diff2 = shortestAngleDiff(currT2, goalT2);
+
+        if (Math.abs(diff1) < 0.25 && Math.abs(diff2) < 0.25) {
+          currT1 = goalT1;
+          currT2 = goalT2;
+          document.getElementById('theta1').value = Math.round(currT1);
+          document.getElementById('theta2').value = Math.round(currT2);
+          draw();
+          animFrameId = null;
+          return;
+        }
+
+        currT1 += diff1 * 0.14;
+        currT2 += diff2 * 0.14;
+
+        document.getElementById('theta1').value = Math.round(currT1);
+        document.getElementById('theta2').value = Math.round(currT2);
+        draw();
+
+        animFrameId = requestAnimationFrame(step);
+      }
+
+      animFrameId = requestAnimationFrame(step);
+    }
+
+    function solveIK(tx, ty, L1, L2, F) {
+      const d2 = tx * tx + ty * ty;
+      const d = Math.sqrt(d2);
+
+      if (d > L1 + L2 || d < Math.abs(L1 - L2)) {
+        return null;
+      }
+
+      let cosT2 = (d2 - L1 * L1 - L2 * L2) / (2 * L1 * L2);
+      cosT2 = Math.max(-1, Math.min(1, cosT2));
+
+      const t2A = Math.acos(cosT2);
+      const t1A = Math.atan2(ty, tx) - Math.atan2(L2 * Math.sin(t2A), L1 + L2 * Math.cos(t2A));
+
+      const t2B = -Math.acos(cosT2);
+      const t1B = Math.atan2(ty, tx) - Math.atan2(L2 * Math.sin(t2B), L1 + L2 * Math.cos(t2B));
+
+      const elbowXA = Math.abs(L1 * Math.cos(t1A));
+      const elbowXB = Math.abs(L1 * Math.cos(t1B));
+
+      const torqueLoadA = (Math.abs(tx) + elbowXA * 0.5) * F;
+      const torqueLoadB = (Math.abs(tx) + elbowXB * 0.5) * F;
+
+      return {
+        A: { t1Deg: Math.round(t1A * 180 / Math.PI), t2Deg: Math.round(t2A * 180 / Math.PI), load: torqueLoadA },
+        B: { t1Deg: Math.round(t1B * 180 / Math.PI), t2Deg: Math.round(t2B * 180 / Math.PI), load: torqueLoadB }
+      };
+    }
+
+    function applyPose(type) {
+      const L1 = parseFloat(document.getElementById('L1').value);
+      const L2 = parseFloat(document.getElementById('L2').value);
+      const F = parseFloat(document.getElementById('force').value);
+      const ik = solveIK(targetPt.x, targetPt.y, L1, L2, F);
+
+      if (!ik) {
+        statusMsg = '<span class="warn-text">⚠️ 목표점이 작업 반경(도넛) 밖에 있습니다!</span>';
+        draw();
+        return;
+      }
+
+      const chosen = ik[type];
+      statusMsg = `수동 선택: <b>자세 ${type}</b> 이동 중`;
+      animateToAngles(chosen.t1Deg, chosen.t2Deg);
+    }
+
+    function applyOptimalPose() {
+      const L1 = parseFloat(document.getElementById('L1').value);
+      const L2 = parseFloat(document.getElementById('L2').value);
+      const F = parseFloat(document.getElementById('force').value);
+      const ik = solveIK(targetPt.x, targetPt.y, L1, L2, F);
+
+      if (!ik) {
+        statusMsg = '<span class="warn-text">⚠️ 목표점이 작업 반경(도넛) 밖에 있어 도달 불가!</span>';
+        draw();
+        return;
+      }
+
+      const bestType = ik.A.load <= ik.B.load ? 'A' : 'B';
+      const worstType = bestType === 'A' ? 'B' : 'A';
+      const chosen = ik[bestType];
+      const savedPct = ((ik[worstType].load - chosen.load) / ik[worstType].load * 100).toFixed(1);
+
+      statusMsg = `✅ AI 자동 최적화: <b>자세 ${bestType}</b> 선택<br><span class="save-badge">자세 ${worstType} 대비 관절 부하 ${savedPct}% 절감!</span>`;
+      animateToAngles(chosen.t1Deg, chosen.t2Deg);
+    }
+
+    canvas.addEventListener('mousedown', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const clickX = (e.clientX - rect.left - cx) / scale;
+      const clickY = (cy - (e.clientY - rect.top)) / scale;
+
+      targetPt = { x: clickX, y: clickY };
+      applyOptimalPose();
+    });
+
+    // 베이지색 짐 상자 아이콘
+    function drawCargoBox(x, y) {
+      const size = 28;
+      ctx.save();
+      ctx.translate(x, y);
+
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
+      ctx.beginPath();
+      ctx.roundRect(-size / 2 + 2, -size / 2 + 3, size, size, 4);
+      ctx.fill();
+
+      ctx.fillStyle = '#e6ccb2';
+      ctx.strokeStyle = '#7f5539';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-size / 2, -size / 2, size, size, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ddb892';
+      ctx.fillRect(-4, -size / 2 + 1, 8, size - 2);
+
+      ctx.strokeStyle = '#9c6644';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-size / 2, 0);
+      ctx.lineTo(size / 2, 0);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    // [시안 B: 메탈릭 브러시] 티타늄 링크 + 유압 실린더 + 리벳 볼트 그리기
+    function drawMetallicLink(xStart, yStart, xEnd, yEnd, width, isUpper) {
+      const angle = Math.atan2(yEnd - yStart, xEnd - xStart);
+      const len = Math.hypot(xEnd - xStart, yEnd - yStart);
+
+      ctx.save();
+      ctx.translate(xStart, yStart);
+      ctx.rotate(angle);
+
+      // 그림자
+      ctx.shadowColor = 'rgba(15, 23, 42, 0.25)';
+      ctx.shadowBlur = 8;
+      ctx.shadowOffsetY = 3;
+
+      // 1. 보조 유압 실린더 피스톤 (링크 하단 평행 배치)
+      if (len > width * 1.1) {
+        const cylY = width * 0.56;
+        // 피스톤 로드 (은색 크롬)
+        ctx.fillStyle = '#cbd5e1';
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 1.2;
+        ctx.fillRect(width * 0.25, cylY - 2.5, len - width * 0.5, 5);
+        ctx.strokeRect(width * 0.25, cylY - 2.5, len - width * 0.5, 5);
+
+        // 유압 실린더 외통 (다크 건메탈)
+        const cylLen = (len - width * 0.5) * 0.58;
+        ctx.fillStyle = '#475569';
+        ctx.beginPath();
+        ctx.roundRect(width * 0.25, cylY - 4.5, cylLen, 9, 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // 2. 메인 브러시드 티타늄 프레임 그라데이션
+      const metalGrad = ctx.createLinearGradient(0, -width / 2, 0, width / 2);
+      if (isUpper) {
+        metalGrad.addColorStop(0, '#94a3b8');
+        metalGrad.addColorStop(0.25, '#cbd5e1');
+        metalGrad.addColorStop(0.55, '#64748b');
+        metalGrad.addColorStop(0.85, '#475569');
+        metalGrad.addColorStop(1, '#334155');
+      } else {
+        metalGrad.addColorStop(0, '#cbd5e1');
+        metalGrad.addColorStop(0.3, '#f1f5f9');
+        metalGrad.addColorStop(0.6, '#94a3b8');
+        metalGrad.addColorStop(1, '#475569');
+      }
+
+      ctx.fillStyle = metalGrad;
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-width / 2, -width / 2, len + width, width, width * 0.38);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.shadowColor = 'transparent';
+
+      // 3. 내부 강화 장갑 플레이트 패널 & 상태 LED
+      if (len > width * 0.9) {
+        ctx.fillStyle = 'rgba(30, 41, 59, 0.22)';
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(width * 0.45, -width * 0.26, len - width * 0.9, width * 0.52, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        // 네 귀퉁이 리벳 볼트
+        const boltPositions = [
+          [width * 0.55, -width * 0.16],
+          [len - width * 0.55, -width * 0.16],
+          [width * 0.55, width * 0.16],
+          [len - width * 0.55, width * 0.16]
+        ];
+        boltPositions.forEach(([bx, by]) => {
+          ctx.fillStyle = '#e2e8f0';
+          ctx.beginPath();
+          ctx.arc(bx, by, 1.8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#1e293b';
+          ctx.lineWidth = 0.8;
+          ctx.stroke();
+        });
+
+        // 기계 상태 표시등 (초록/주황 마이크로 LED)
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(width * 0.48, -width * 0.4, 5, 2.2);
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(width * 0.48 + 7, -width * 0.4, 5, 2.2);
+      }
+
+      ctx.restore();
+    }
+
+    // [시안 B: 메탈릭 브러시] 중장비 집게 그리퍼 그리기
+    function drawMetallicGripper(x, y, angle) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+
+      // 위쪽 집게발 (이중 꺾임 구조)
+      ctx.fillStyle = '#64748b';
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(4, -5);
+      ctx.lineTo(17, -14);
+      ctx.lineTo(27, -5);
+      ctx.lineTo(23, -2);
+      ctx.lineTo(15, -9);
+      ctx.lineTo(4, -2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 아래쪽 집게발
+      ctx.beginPath();
+      ctx.moveTo(4, 5);
+      ctx.lineTo(17, 14);
+      ctx.lineTo(27, 5);
+      ctx.lineTo(23, 2);
+      ctx.lineTo(15, 9);
+      ctx.lineTo(4, 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 손목 회전 모듈 하우징
+      ctx.fillStyle = '#334155';
+      ctx.beginPath();
+      ctx.roundRect(-4, -8, 12, 16, 3);
+      ctx.fill();
+      ctx.stroke();
+
+      // 손목 상태 LED
+      ctx.fillStyle = '#22c55e';
+      ctx.fillRect(-1, -5, 4, 2);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(-1, 3, 4, 2);
+
+      ctx.restore();
+    }
+
+    // [시안 B: 메탈릭 브러시] 정밀 기어 서보 관절 그리기
+    function drawMetallicJoint(x, y, r) {
+      ctx.save();
+      ctx.translate(x, y);
+
+      // 외곽 티타늄 하우징
+      const grad = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r);
+      grad.addColorStop(0, '#cbd5e1');
+      grad.addColorStop(0.6, '#64748b');
+      grad.addColorStop(1, '#334155');
+
+      ctx.fillStyle = grad;
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 내부 기어 톱니 링
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.65, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 방사형 볼트 6개
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3;
+        ctx.fillStyle = '#e2e8f0';
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * r * 0.8, Math.sin(a) * r * 0.8, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 중앙 베어링 코어
+      ctx.fillStyle = '#94a3b8';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function draw() {
+      const L1 = parseFloat(document.getElementById('L1').value);
+      const L2 = parseFloat(document.getElementById('L2').value);
+      const F = parseFloat(document.getElementById('force').value);
+
+      document.getElementById('valL1').innerText = L1.toFixed(1) + ' m';
+      document.getElementById('valL2').innerText = L2.toFixed(1) + ' m';
+      document.getElementById('valT1').innerText = Math.round(currT1) + '°';
+      document.getElementById('valT2').innerText = Math.round(currT2) + '°';
+      document.getElementById('valF').innerText = F + ' N';
+
+      const t1 = currT1 * Math.PI / 180;
+      const t2 = currT2 * Math.PI / 180;
+
+      const x1 = L1 * Math.cos(t1);
+      const y1 = L1 * Math.sin(t1);
+      const x2 = x1 + L2 * Math.cos(t1 + t2);
+      const y2 = y1 + L2 * Math.sin(t1 + t2);
+
+      const px1 = cx + x1 * scale, py1 = cy - y1 * scale;
+      const px2 = cx + x2 * scale, py2 = cy - y2 * scale;
+
+      const isRobot = skinMode === 'robot';
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // 1. 작업 반경 (도넛 영역)
+      ctx.fillStyle = isRobot ? 'rgba(100, 116, 139, 0.11)' : 'rgba(59, 130, 246, 0.09)';
+      ctx.beginPath();
+      ctx.arc(cx, cy, (L1 + L2) * scale, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.abs(L1 - L2) * scale, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.setLineDash([5, 5]);
+      ctx.strokeStyle = isRobot ? '#94a3b8' : '#93c5fd';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(cx, cy, (L1 + L2) * scale, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, cy, Math.abs(L1 - L2) * scale, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 좌표축
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(canvas.width, cy); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, canvas.height); ctx.stroke();
+
+      // 2. 목표 지점 표시 (로봇 모드: 베이지 짐 상자 / 벡터 모드: 빨간 과녁)
+      const tpx = cx + targetPt.x * scale;
+      const tpy = cy - targetPt.y * scale;
+
+      if (isRobot) {
+        drawCargoBox(tpx, tpy);
+      } else {
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(tpx, tpy, 10, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(tpx - 14, tpy); ctx.lineTo(tpx + 14, tpy); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(tpx, tpy - 14); ctx.lineTo(tpx, tpy + 14); ctx.stroke();
+      }
+
+      // 3. 로봇 팔 렌더링
+      if (!isRobot) {
+        // [벡터 기하 모드]
+        ctx.strokeStyle = '#2563eb';
+        ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(px1, py1); ctx.stroke();
+
+        ctx.strokeStyle = '#16a34a';
+        ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.moveTo(px1, py1); ctx.lineTo(px2, py2); ctx.stroke();
+
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = '#dc2626';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(px2, py2); ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath(); ctx.arc(cx, cy, 6, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(px1, py1, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#dc2626';
+        ctx.beginPath(); ctx.arc(px2, py2, 6, 0, Math.PI * 2); ctx.fill();
+
+      } else {
+        // [시안 B: 메탈릭 브러시 로봇 스킨 모드]
+        // 중장비 고정 베이스 받침대
+        ctx.save();
+        ctx.fillStyle = '#334155';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(cx - 26, cy + 8, 52, 14, 3);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(cx - 32, cy + 20, 64, 6);
+        ctx.strokeRect(cx - 32, cy + 20, 64, 6);
+        ctx.restore();
+
+        // 윗팔 & 아래팔 티타늄 링크
+        drawMetallicLink(cx, cy, px1, py1, 28, true);
+        drawMetallicLink(px1, py1, px2, py2, 22, false);
+
+        // 중장비 그리퍼
+        const endAngle = Math.atan2(py2 - py1, px2 - px1);
+        drawMetallicGripper(px2, py2, endAngle);
+
+        // 어깨 및 팔꿈치 기어 서보 관절
+        drawMetallicJoint(cx, cy, 16);
+        drawMetallicJoint(px1, py1, 12);
+      }
+
+      // 4. 중력 화살표 (물체 무게 F)
+      ctx.save();
+      ctx.strokeStyle = '#dc2626';
+      ctx.lineWidth = 2.5;
+      const arrowLen = 20 + F * 0.6;
+      ctx.beginPath();
+      ctx.moveTo(px2, py2);
+      ctx.lineTo(px2, py2 + arrowLen);
+      ctx.lineTo(px2 - 5, py2 + arrowLen - 7);
+      ctx.moveTo(px2, py2 + arrowLen);
+      ctx.lineTo(px2 + 5, py2 + arrowLen - 7);
+      ctx.stroke();
+      ctx.restore();
+
+      // 수치 결과 출력
+      const rShoulder = Math.abs(x2);
+      const rElbow = Math.abs(x1);
+      const tauObject = rShoulder * F;
+      const totalLoad = (rShoulder + rElbow * 0.5) * F;
+
+      document.getElementById('output').innerHTML = `
+        ${statusMsg ? statusMsg + '<hr>' : ''}
+        <b>목표 좌표:</b> (${targetPt.x.toFixed(2)}, ${targetPt.y.toFixed(2)}) m<br>
+        <b>현재 손끝:</b> (${x2.toFixed(2)}, ${y2.toFixed(2)}) m<br>
+        <b>사각지대 반지름:</b> ${Math.abs(L1 - L2).toFixed(2)} m<br>
+        <hr>
+        <b>물체 수평거리:</b> ${rShoulder.toFixed(2)} m<br>
+        <b>윗팔 끝 수평거리:</b> ${rElbow.toFixed(2)} m<br>
+        <b>어깨 돌림힘(물체):</b> ${tauObject.toFixed(1)} N·m<br>
+        <b>종합 관절 부하 지수:</b> <span class="highlight">${totalLoad.toFixed(1)} N·m</span>
+      `;
+    }
+
+    ['L1', 'L2', 'theta1', 'theta2', 'force'].forEach(id => {
+      document.getElementById(id).addEventListener('input', () => {
+        if (animFrameId) {
+          cancelAnimationFrame(animFrameId);
+          animFrameId = null;
+        }
+        currT1 = parseFloat(document.getElementById('theta1').value);
+        currT2 = parseFloat(document.getElementById('theta2').value);
+        statusMsg = '슬라이더 수동 조작 중';
+        draw();
+      });
+    });
+
+    // 초기 실행
+    applyOptimalPose();
+  </script>
+</body>
+</html>
